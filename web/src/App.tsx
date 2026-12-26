@@ -6,6 +6,7 @@ import { Sidebar } from "./components/Sidebar";
 import { Composer } from "./components/Composer";
 import { EmptyState } from "./components/EmptyState";
 import { StatusPage } from "./components/StatusPage";
+import { InstallButton } from "./components/InstallButton";
 
 const SESSION_KEY = "openmind.session";
 
@@ -232,6 +233,7 @@ function ChatApp() {
           <Wordmark />
         </div>
         <div className="flex items-center gap-1.5">
+          <InstallButton />
           <button
             onClick={() => setLang(lang === "ar" ? "en" : "ar")}
             className="rounded-xl border border-line px-2.5 py-1.5 text-[11px] text-dim transition hover:text-ink"

@@ -68,3 +68,14 @@ Every visible control does something: copy buttons copy, attach opens the photo 
 - **Sources**: every answer that used a file or the web returns source chips under the bubble — `📄` for file chunks, `🌐` for web links, which open in a new tab.
 - **Status page**: `/status` shows the models, the conversation count, how many tools are registered, the last five errors (recorded by the Worker) and whether the video helper is connected.
 - **Agent templates**: five presets (باحث، مبرمج، مدرّس، كاتب، محلل بيانات) on the empty screen; picking one fills the composer with that role prompt.
+
+## Installable app (PWA)
+
+MO.AI installs from the browser — no APK needed.
+
+- `public/manifest.json`: name and short name `MO.AI`, `start_url: /`, `display: standalone`, theme and background `#0B0D10`, 192/512 icons plus a maskable 512.
+- `public/sw.js`: caches the app shell (`/`, `index.html`, manifest, icons) and uses network-first for navigation with an offline fallback. **It never caches `/api/*`** — a cached answer would be a lie.
+- Header shows an install button only when the browser fires `beforeinstallprompt`, and hides itself once installed.
+- Meta tags: `theme-color`, `apple-mobile-web-app-capable`, `apple-touch-icon`, `viewport-fit=cover`.
+
+Verified in a real browser: service worker `active` with scope `/`, manifest `200 application/json`, three icons, install button visible, and the cache holds only shell files (`apiCached: false`).
