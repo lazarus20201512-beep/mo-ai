@@ -70,6 +70,21 @@ export function MessageItem({
                   pre({ children }: any) {
                     return <>{children}</>;
                   },
+                  // Links keep their own direction so a URL never flips inside Arabic text.
+                  a({ children, ...props }: any) {
+                    return (
+                      <a {...props} dir="ltr" rel="noreferrer noopener" target="_blank">
+                        {children}
+                      </a>
+                    );
+                  },
+                  table({ children }: any) {
+                    return (
+                      <div className="scroll-thin overflow-x-auto">
+                        <table>{children}</table>
+                      </div>
+                    );
+                  },
                 }}
               >
                 {message.text}
