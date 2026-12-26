@@ -11,6 +11,10 @@ interface Env {
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
+    // The policy lives on the bot Worker; serve it here too so both domains answer.
+    if (url.pathname === "/privacy") {
+      return env.BACKEND.fetch(new Request("https://backend/privacy", { method: "GET" }));
+    }
     if (url.pathname.startsWith("/api/")) {
       const headers = new Headers(request.headers);
       headers.set("x-app-key", env.APP_KEY);
