@@ -1,0 +1,85 @@
+export interface Reply {
+  text: string;
+  images: { base64: string; caption?: string }[];
+  audio: string[];
+  conversationId?: string | null;
+}
+
+export interface ChatSummary {
+  id: string;
+  title: string;
+  model: string;
+  updated: number;
+}
+
+export interface StoredMessage {
+  role: "user" | "assistant";
+  content: string;
+  at: number;
+}
+
+export interface ModelInfo {
+  id: string;
+  label: string;
+  detail: string;
+}
+
+/** The browser never holds a provider key: the Worker proxies every model call. */
+async function call<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(path, {
+    ...init,
+    headers: { "content-type": "application/json", ...(init?.headers ?? {}) },
+  });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return (await response.json()) as T;
+}
+
+export const api = {
+  models: () => call<{ models: ModelInfo[] }>("/api/models"),
+  conversations: () => call<{ conversations: ChatSummary[] }>("/api/conversations"),
+  createConversation: (model: string) =>
+    call<{ conversation: ChatSummary }>("/api/conversations", {
+      method: "POST",
+      body: JSON.stringify({ title: "", model }),
+    }),
+  messages: (id: string) => call<{ messages: StoredMessage[] }>(`/api/conversations/${id}`),
+  remove: (id: string) => call<{ ok: boolean }>(`/api/conversations/${id}`, { method: "DELETE" }),
+  setModel: (id: string, model: string) =>
+    call<{ ok: boolean }>(`/api/conversations/${id}/model`, { method: "POST", body: JSON.stringify({ model }) }),
+  ask: (input: { message: string; sessionId: string; lang: "ar" | "en"; conversationId?: string; model?: string }) =>
+    call<Reply>("/api/chat", { method: "POST", body: JSON.stringify(input) }),
+  regenerate: (input: { conversationId: string; lang: "ar" | "en"; model?: string }) =>
+    call<Reply>("/api/regenerate", { method: "POST", body: JSON.stringify(input) }),
+};
+
+/** Streams an answer, calling onDelta for every piece of text. */
+export async function streamAsk(
+  input: { message: string; lang: "ar" | "en"; conversationId?: string; model?: string },
+  onDelta: (text: string) => void,
+): Promise<void> {
+  const response = await fetch("/api/stream", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!response.ok || !response.body) throw new Error(`HTTP ${response.status}`);
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split("\n");
+    buffer = lines.pop() ?? "";
+    for (const line of lines) {
+      if (!line.startsWith("data: ")) continue;
+      try {
+        const event = JSON.parse(line.slice(6)) as { delta?: string; done?: boolean };
+        if (event.delta) onDelta(event.delta);
+      } catch {
+        /* a partial line is completed by the next chunk */
+      }
+    }
+  }
+}
