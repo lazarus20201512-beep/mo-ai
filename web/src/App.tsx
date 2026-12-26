@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
-import { api, streamAsk, type ChatSummary, type ModelInfo } from "./api";
-
-type Message = { id: string; role: "user" | "assistant"; text: string; images?: string[] };
+import { api, streamAsk, toBase64, type ChatSummary, type ModelInfo } from "./api";
+import { Wordmark } from "./components/Logo";
+import { MessageItem, type Message } from "./components/MessageItem";
+import { Sidebar } from "./components/Sidebar";
+import { Composer } from "./components/Composer";
+import { EmptyState } from "./components/EmptyState";
 
 const SESSION_KEY = "openmind.session";
 
@@ -25,43 +26,10 @@ export default function App() {
   const [chatId, setChatId] = useState<string | null>(null);
   const [models, setModels] = useState<ModelInfo[]>([]);
   const [model, setModel] = useState("flash-lite");
-  const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sidebar, setSidebar] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
-
-  const t = useMemo(
-    () => ({
-      ar: {
-        newChat: "محادثة جديدة",
-        chats: "المحادثات",
-        empty: "اسأل أي حاجة: شرح، كود، صور، ملفات، بحث في النت. كل الردود من موديلات حقيقية على السيرفر.",
-        placeholder: "اكتب رسالتك…",
-        send: "إرسال",
-        thinking: "بيفكر…",
-        regenerate: "إعادة توليد",
-        model: "الموديل",
-        deleteChat: "حذف",
-        error: "مش قادر أوصل للسيرفر دلوقتي.",
-        noChats: "مفيش محادثات محفوظة بعد.",
-      },
-      en: {
-        newChat: "New chat",
-        chats: "Conversations",
-        empty: "Ask anything: explanations, code, images, files, web search. Every answer comes from a real model on the server.",
-        placeholder: "Type your message…",
-        send: "Send",
-        thinking: "Thinking…",
-        regenerate: "Regenerate",
-        model: "Model",
-        deleteChat: "Delete",
-        error: "I cannot reach the server right now.",
-        noChats: "No saved conversations yet.",
-      },
-    })[lang],
-    [lang],
-  );
 
   useEffect(() => {
     document.documentElement.lang = lang;
@@ -70,10 +38,9 @@ export default function App() {
 
   const refreshChats = useCallback(async () => {
     try {
-      const data = await api.conversations();
-      setChats(data.conversations);
+      setChats((await api.conversations()).conversations);
     } catch {
-      /* the sidebar keeps its last state */
+      /* the list keeps its last state */
     }
   }, []);
 
@@ -85,27 +52,6 @@ export default function App() {
   useEffect(() => {
     scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: "smooth" });
   }, [messages, busy]);
-
-  async function openChat(id: string) {
-    setChatId(id);
-    setSidebar(false);
-    try {
-      const data = await api.messages(id);
-      setMessages(
-        data.messages.map((entry) => ({ id: crypto.randomUUID(), role: entry.role, text: entry.content })),
-      );
-      const found = chats.find((chat) => chat.id === id);
-      if (found) setModel(found.model);
-    } catch {
-      setError(t.error);
-    }
-  }
-
-  async function newChat() {
-    setChatId(null);
-    setMessages([]);
-    setSidebar(false);
-  }
 
   async function ensureChat(): Promise<string | null> {
     if (chatId) return chatId;
@@ -119,16 +65,14 @@ export default function App() {
     }
   }
 
-  async function send() {
-    const text = input.trim();
-    if (!text || busy) return;
+  async function stream(text: string) {
+    if (busy) return;
     setError(null);
-    setInput("");
-    setMessages((all) => [...all, { id: crypto.randomUUID(), role: "user", text }]);
+    setMessages((all) => [...all, { id: crypto.randomUUID(), role: "user", text, at: Date.now() }]);
     setBusy(true);
     const id = await ensureChat();
     const answerId = crypto.randomUUID();
-    setMessages((all) => [...all, { id: answerId, role: "assistant", text: "" }]);
+    setMessages((all) => [...all, { id: answerId, role: "assistant", text: "", at: Date.now() }]);
     try {
       await streamAsk({ message: text, lang, conversationId: id ?? undefined, model }, (delta) => {
         setMessages((all) => all.map((item) => (item.id === answerId ? { ...item, text: item.text + delta } : item)));
@@ -136,7 +80,42 @@ export default function App() {
       void refreshChats();
     } catch {
       setMessages((all) => all.filter((item) => item.id !== answerId));
-      setError(t.error);
+      setError(lang === "ar" ? "مش قادر أوصل للسيرفر دلوقتي." : "I cannot reach the server right now.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** Photos and voice go through the plain endpoint, which handles attachments. */
+  async function sendAttachment(kind: "image" | "voice", blob: Blob, note: string) {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    const id = await ensureChat();
+    const base64 = await toBase64(blob);
+    setMessages((all) => [...all, { id: crypto.randomUUID(), role: "user", text: note, at: Date.now() }]);
+    try {
+      const reply = await api.ask({
+        message: note,
+        sessionId,
+        lang,
+        conversationId: id ?? undefined,
+        model,
+        ...(kind === "image" ? { imageBase64: base64 } : { voiceBase64: base64 }),
+      });
+      setMessages((all) => [
+        ...all,
+        {
+          id: crypto.randomUUID(),
+          role: "assistant",
+          text: reply.text || "",
+          images: reply.images?.map((image) => image.base64),
+          at: Date.now(),
+        },
+      ]);
+      void refreshChats();
+    } catch {
+      setError(lang === "ar" ? "مش قادر أقرا الملف ده." : "I could not read that file.");
     } finally {
       setBusy(false);
     }
@@ -145,172 +124,116 @@ export default function App() {
   async function regenerate() {
     if (!chatId || busy) return;
     setBusy(true);
-    setError(null);
     try {
       const reply = await api.regenerate({ conversationId: chatId, lang, model });
       setMessages((all) => {
         const trimmed = [...all];
         while (trimmed.length > 0 && trimmed[trimmed.length - 1].role === "assistant") trimmed.pop();
-        return [...trimmed, { id: crypto.randomUUID(), role: "assistant", text: reply.text || "" }];
+        return [...trimmed, { id: crypto.randomUUID(), role: "assistant", text: reply.text || "", at: Date.now() }];
       });
     } catch {
-      setError(t.error);
+      setError(lang === "ar" ? "مش قادر أعيد التوليد دلوقتي." : "I cannot regenerate right now.");
     } finally {
       setBusy(false);
     }
   }
 
-  async function changeModel(next: string) {
-    setModel(next);
-    if (chatId) await api.setModel(chatId, next).catch(() => undefined);
+  async function openChat(id: string) {
+    setChatId(id);
+    setSidebar(false);
+    try {
+      const data = await api.messages(id);
+      setMessages(data.messages.map((entry) => ({ id: crypto.randomUUID(), role: entry.role, text: entry.content, at: entry.at })));
+      const found = chats.find((chat) => chat.id === id);
+      if (found) setModel(found.model);
+    } catch {
+      setError(lang === "ar" ? "مش قادر أفتح المحادثة." : "I cannot open that conversation.");
+    }
+  }
+
+  function newChat() {
+    setChatId(null);
+    setMessages([]);
+    setSidebar(false);
   }
 
   return (
-    <div className="flex h-full flex-col bg-graphite-950">
-      <header className="flex items-center justify-between gap-3 border-b border-graphite-700 px-3 py-3 sm:px-4">
+    <div className="flex h-full flex-col bg-transparent">
+      <header className="flex items-center justify-between gap-2 border-b border-line bg-base/70 px-3 py-2.5 backdrop-blur sm:px-4">
         <div className="flex items-center gap-2">
           <button
-            onClick={() => setSidebar((open) => !open)}
-            className="rounded-lg border border-graphite-600 px-2.5 py-1.5 text-xs text-muted hover:text-ink md:hidden"
-            aria-label={t.chats}
+            onClick={() => setSidebar(true)}
+            className="grid h-9 w-9 place-items-center rounded-xl border border-line text-dim transition hover:text-ink md:hidden"
+            aria-label="المحادثات"
           >
             ☰
           </button>
-          <div>
-            <div className="text-base font-semibold tracking-tight sm:text-lg">OPEN MIND AI</div>
-            <div className="text-[11px] text-muted">From the developer MUHAMMED ESSAM</div>
-          </div>
+          <Wordmark />
         </div>
-        <div className="flex items-center gap-2">
-          <select
-            value={model}
-            onChange={(event) => void changeModel(event.target.value)}
-            className="rounded-lg border border-graphite-600 bg-graphite-900 px-2 py-1.5 text-xs text-ink outline-none"
-            aria-label={t.model}
-          >
-            {(models.length > 0 ? models : [{ id: "flash-lite", label: "Gemini Flash-Lite", detail: "" }]).map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.label}
-              </option>
-            ))}
-          </select>
+        <div className="flex items-center gap-1.5">
           <button
             onClick={() => setLang(lang === "ar" ? "en" : "ar")}
-            className="rounded-lg border border-graphite-600 px-2.5 py-1.5 text-xs text-muted hover:text-ink"
+            className="rounded-xl border border-line px-2.5 py-1.5 text-[11px] text-dim transition hover:text-ink"
           >
-            {lang === "ar" ? "English" : "العربية"}
+            {lang === "ar" ? "EN" : "ع"}
           </button>
           <button
-            onClick={() => void newChat()}
-            className="rounded-lg border border-graphite-600 px-2.5 py-1.5 text-xs text-muted hover:text-ink"
+            onClick={newChat}
+            className="rounded-xl border border-line px-2.5 py-1.5 text-[11px] text-dim transition hover:text-ink md:hidden"
           >
-            {t.newChat}
+            جديد
           </button>
         </div>
       </header>
 
-      <div className="relative flex flex-1 overflow-hidden">
-        <aside
-          className={`${
-            sidebar ? "absolute inset-y-0 z-20 flex w-64 flex-col" : "hidden"
-          } border-e border-graphite-700 bg-graphite-900 md:static md:flex md:w-60`}
-        >
-          <div className="px-3 py-3 text-xs uppercase tracking-wide text-muted">{t.chats}</div>
-          <div className="scroll-thin flex-1 overflow-y-auto px-2 pb-3">
-            {chats.length === 0 && <div className="px-2 text-xs text-muted">{t.noChats}</div>}
-            {chats.map((chat) => (
-              <div
-                key={chat.id}
-                className={`group mb-1 flex items-center gap-1 rounded-lg px-2 py-2 text-sm ${
-                  chatId === chat.id ? "bg-graphite-700 text-ink" : "text-muted hover:bg-graphite-800"
-                }`}
-              >
-                <button onClick={() => void openChat(chat.id)} className="flex-1 truncate text-start">
-                  {chat.title || "—"}
-                </button>
-                <button
-                  onClick={async () => {
-                    await api.remove(chat.id).catch(() => undefined);
-                    if (chatId === chat.id) void newChat();
-                    void refreshChats();
-                  }}
-                  className="opacity-0 transition group-hover:opacity-100"
-                  aria-label={t.deleteChat}
-                >
-                  ✕
-                </button>
-              </div>
-            ))}
-          </div>
-        </aside>
+      <div className="flex flex-1 overflow-hidden">
+        <Sidebar
+          chats={chats}
+          activeId={chatId}
+          open={sidebar}
+          onClose={() => setSidebar(false)}
+          onOpen={(id) => void openChat(id)}
+          onNew={newChat}
+          onDelete={async (id) => {
+            await api.remove(id).catch(() => undefined);
+            if (chatId === id) newChat();
+            void refreshChats();
+          }}
+        />
 
-        <main ref={scroller} className="scroll-thin flex-1 overflow-y-auto px-3 py-4 sm:px-6">
-          <div className="mx-auto flex max-w-3xl flex-col gap-3">
-            {messages.length === 0 && (
-              <div className="mt-16 text-center">
-                <div className="text-2xl font-semibold">OPEN MIND AI</div>
-                <p className="mx-auto mt-3 max-w-md text-sm leading-6 text-muted">{t.empty}</p>
-              </div>
-            )}
-            {messages.map((message, index) => (
-              <div key={message.id} className={message.role === "user" ? "flex justify-end" : "flex justify-start"}>
-                <div
-                  className={`max-w-[92%] rounded-2xl px-4 py-3 text-[15px] leading-7 sm:max-w-[85%] ${
-                    message.role === "user" ? "bg-accentSoft text-ink" : "bg-graphite-800 text-ink"
-                  }`}
-                >
-                  {message.images?.map((image, imageIndex) => (
-                    <img key={imageIndex} src={`data:image/jpeg;base64,${image}`} alt="" className="mb-2 w-full rounded-xl" />
-                  ))}
-                  {message.role === "assistant" ? (
-                    <div className="prose prose-invert max-w-none prose-p:my-2">
-                      <ReactMarkdown remarkPlugins={[remarkGfm]}>{message.text}</ReactMarkdown>
-                    </div>
-                  ) : (
-                    <span className="whitespace-pre-wrap">{message.text}</span>
-                  )}
-                  {message.role === "assistant" && index === messages.length - 1 && chatId && (
-                    <button
-                      onClick={() => void regenerate()}
-                      disabled={busy}
-                      className="mt-2 rounded-lg border border-graphite-600 px-2 py-1 text-[11px] text-muted hover:text-ink disabled:opacity-40"
-                    >
-                      ↻ {t.regenerate}
-                    </button>
-                  )}
-                </div>
-              </div>
-            ))}
-            {busy && <div className="text-xs text-muted">{t.thinking}</div>}
-            {error && <div className="text-xs text-red-400">{error}</div>}
-          </div>
+        <main ref={scroller} className="scroll-thin flex-1 overflow-y-auto">
+          {messages.length === 0 ? (
+            <EmptyState onPick={(text) => void stream(text)} />
+          ) : (
+            <div className="mx-auto flex max-w-3xl flex-col gap-4 px-3 py-5 sm:px-6">
+              {messages.map((message, index) => (
+                <MessageItem
+                  key={message.id}
+                  message={message}
+                  isLast={index === messages.length - 1}
+                  busy={busy}
+                  onRegenerate={() => void regenerate()}
+                  onCopy={(text) => void navigator.clipboard.writeText(text).catch(() => undefined)}
+                />
+              ))}
+              {error && <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-[12px] text-red-300">{error}</div>}
+            </div>
+          )}
         </main>
       </div>
 
-      <footer className="border-t border-graphite-700 px-3 py-3 sm:px-6">
-        <div className="mx-auto flex max-w-3xl items-end gap-2">
-          <textarea
-            value={input}
-            onChange={(event) => setInput(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && !event.shiftKey) {
-                event.preventDefault();
-                void send();
-              }
-            }}
-            rows={1}
-            placeholder={t.placeholder}
-            className="max-h-40 min-h-[44px] flex-1 resize-y rounded-xl border border-graphite-600 bg-graphite-900 px-3 py-2.5 text-sm outline-none placeholder:text-muted focus:border-accent"
-          />
-          <button
-            onClick={() => void send()}
-            disabled={busy || !input.trim()}
-            className="h-11 rounded-xl bg-accent px-5 text-sm font-medium text-white disabled:opacity-40"
-          >
-            {t.send}
-          </button>
-        </div>
-      </footer>
+      <Composer
+        models={models}
+        model={model}
+        onModel={(id) => {
+          setModel(id);
+          if (chatId) void api.setModel(chatId, id).catch(() => undefined);
+        }}
+        busy={busy}
+        onSend={(text) => void stream(text)}
+        onAttach={(file) => void sendAttachment("image", file, "وصف الصورة دي")}
+        onVoice={(blob) => void sendAttachment("voice", blob, "اسمع الرسالة دي ورد")}
+      />
     </div>
   );
 }

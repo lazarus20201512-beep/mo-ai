@@ -50,3 +50,14 @@ Honest list of what is **not** here yet, and why:
 - **Voice output in the UI is next.** The backend returns base64 mp3; the web app does not play it yet.
 - **No accounts.** Conversations are per browser session, stored in a Durable Object keyed by the app, not by a signed-in user.
 - **Free-tier quotas are real.** Gemini free tier rate-limits; Workers AI has a daily neuron cap. When one is exhausted the app answers with a clear message instead of pretending.
+
+## Design system
+
+- **Base** `#0B0D10`, layered surfaces `#11141A` / `#171B23`, hairlines `#232936`.
+- **Brand** `#5B8CFF` with an accent `#9B6BFF` used only in the mark and the model dot.
+- **Type**: IBM Plex Sans Arabic for Arabic, Inter for Latin, JetBrains Mono for code. Sizes 10/11/13/15/22px, weights 400/500/600.
+- **Mark**: an open ring with a bright core (`public/favicon.svg`), reused in the header, empty state and assistant avatar.
+- **Motion**: 150-250ms transitions, a message rise-in and a typing dot pulse, all disabled under `prefers-reduced-motion`.
+- **Mobile**: safe-area padding in the composer, 36-44px tap targets, the sidebar becomes an overlay drawer, text areas sized to avoid iOS zoom.
+
+Every visible control does something: copy buttons copy, attach opens the photo picker, the mic records, the model pill switches model, regenerate re-runs the answer.

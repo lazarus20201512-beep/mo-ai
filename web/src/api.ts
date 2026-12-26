@@ -46,8 +46,15 @@ export const api = {
   remove: (id: string) => call<{ ok: boolean }>(`/api/conversations/${id}`, { method: "DELETE" }),
   setModel: (id: string, model: string) =>
     call<{ ok: boolean }>(`/api/conversations/${id}/model`, { method: "POST", body: JSON.stringify({ model }) }),
-  ask: (input: { message: string; sessionId: string; lang: "ar" | "en"; conversationId?: string; model?: string }) =>
-    call<Reply>("/api/chat", { method: "POST", body: JSON.stringify(input) }),
+  ask: (input: {
+    message: string;
+    sessionId: string;
+    lang: "ar" | "en";
+    conversationId?: string;
+    model?: string;
+    imageBase64?: string;
+    voiceBase64?: string;
+  }) => call<Reply>("/api/chat", { method: "POST", body: JSON.stringify(input) }),
   regenerate: (input: { conversationId: string; lang: "ar" | "en"; model?: string }) =>
     call<Reply>("/api/regenerate", { method: "POST", body: JSON.stringify(input) }),
 };
@@ -82,4 +89,17 @@ export async function streamAsk(
       }
     }
   }
+}
+
+/** Reads a picked file or a recording into base64, which is what the API takes. */
+export function toBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = String(reader.result);
+      resolve(result.slice(result.indexOf(",") + 1));
+    };
+    reader.onerror = () => reject(new Error("read failed"));
+    reader.readAsDataURL(blob);
+  });
 }

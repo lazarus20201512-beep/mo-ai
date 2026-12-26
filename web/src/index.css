@@ -3,11 +3,37 @@
 @tailwind utilities;
 
 html, body, #root { height: 100%; }
-body { background: #08090c; color: #e8eaf0; }
+body {
+  background: radial-gradient(1200px 600px at 70% -10%, rgba(91,140,255,0.08), transparent 60%),
+    radial-gradient(900px 500px at 10% 110%, rgba(155,107,255,0.06), transparent 60%), #0b0d10;
+  color: #e9ecf3;
+  -webkit-tap-highlight-color: transparent;
+  text-rendering: optimizeLegibility;
+}
 * { -webkit-tap-highlight-color: transparent; }
-.scroll-thin::-webkit-scrollbar { width: 8px; }
-.scroll-thin::-webkit-scrollbar-thumb { background: #272b36; border-radius: 999px; }
-.prose pre { background: #0d0f14; border: 1px solid #1c1f28; border-radius: 12px; padding: 12px; overflow-x: auto; }
-.prose code { color: #c9d4ff; }
-.prose table { border-collapse: collapse; }
-.prose th, .prose td { border: 1px solid #272b36; padding: 6px 10px; }
+.scroll-thin { scrollbar-width: thin; scrollbar-color: #232936 transparent; }
+.scroll-thin::-webkit-scrollbar { width: 8px; height: 8px; }
+.scroll-thin::-webkit-scrollbar-thumb { background: #232936; border-radius: 999px; }
+
+.md { line-height: 1.9; font-size: 15px; }
+.md > * + * { margin-top: 0.7em; }
+.md h1, .md h2, .md h3 { font-weight: 600; line-height: 1.4; }
+.md h1 { font-size: 1.3em; }
+.md h2 { font-size: 1.15em; }
+.md h3 { font-size: 1.05em; }
+.md a { color: #8fb0ff; text-decoration: underline; text-underline-offset: 3px; }
+.md ul, .md ol { padding-inline-start: 1.4em; }
+.md ul { list-style: disc; }
+.md ol { list-style: decimal; }
+.md blockquote { border-inline-start: 2px solid #2b3242; padding-inline-start: 0.9em; color: #b7bfd0; }
+.md code { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 0.86em; background: #171b23; padding: 2px 6px; border-radius: 6px; }
+.md pre { background: #0d1016; border: 1px solid #232936; border-radius: 14px; padding: 0; overflow: hidden; }
+.md pre code { background: transparent; padding: 0; display: block; }
+.md table { width: 100%; border-collapse: collapse; font-size: 0.94em; }
+.md th, .md td { border: 1px solid #232936; padding: 8px 12px; text-align: start; }
+.md th { background: #171b23; font-weight: 600; }
+.md hr { border-color: #232936; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; }
+}
