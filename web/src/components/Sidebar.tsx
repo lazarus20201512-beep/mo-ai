@@ -102,7 +102,7 @@ export function Sidebar({
         </div>
         <div className="border-t border-line px-3 py-3">
           <div className="flex items-center gap-2 text-[11px] text-faint">
-            <Logo size={16} /> OPEN MIND AI
+            <Logo size={16} /> MO.AI
           </div>
         </div>
       </aside>

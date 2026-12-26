@@ -1,4 +1,4 @@
-# OPEN MIND AI
+# MO.AI
 
 A free, open chat web app. Arabic (RTL) and English (LTR), dark graphite UI, real models behind it.
 
@@ -9,7 +9,7 @@ Developer: MUHAMMED ESSAM. License: MIT.
 - `web/` — React + Vite + Tailwind single-page app: chat with markdown answers, code blocks, tables, RTL/LTR switch, new chat.
 - `worker/` — Cloudflare Worker that serves the built app and proxies `/api/chat` to the bot backend through a service binding. The app key never reaches the browser.
 
-Live: https://open-mind-ai.lazaruz.workers.dev
+Live: https://mo-ai.lazaruz.workers.dev
 
 ## Layout
 
@@ -61,3 +61,10 @@ Honest list of what is **not** here yet, and why:
 - **Mobile**: safe-area padding in the composer, 36-44px tap targets, the sidebar becomes an overlay drawer, text areas sized to avoid iOS zoom.
 
 Every visible control does something: copy buttons copy, attach opens the photo picker, the mic records, the model pill switches model, regenerate re-runs the answer.
+
+## Batch 4 — documents, sources, status, templates
+
+- **Documents**: the composer takes `.txt`, `.md`, `.csv` (split into ~700-character chunks and stored in the conversation's Durable Object) and `.pdf` (handed to the model whole). Text files are searched by keyword overlap and the answer cites `من الملف … — مقطع N`.
+- **Sources**: every answer that used a file or the web returns source chips under the bubble — `📄` for file chunks, `🌐` for web links, which open in a new tab.
+- **Status page**: `/status` shows the models, the conversation count, how many tools are registered, the last five errors (recorded by the Worker) and whether the video helper is connected.
+- **Agent templates**: five presets (باحث، مبرمج، مدرّس، كاتب، محلل بيانات) on the empty screen; picking one fills the composer with that role prompt.

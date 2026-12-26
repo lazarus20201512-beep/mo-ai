@@ -1,8 +1,15 @@
+export interface Source {
+  title: string;
+  url?: string;
+  from: "file" | "web";
+}
+
 export interface Reply {
   text: string;
   images: { base64: string; caption?: string }[];
   audio: string[];
   conversationId?: string | null;
+  sources?: Source[];
 }
 
 export interface ChatSummary {
@@ -54,7 +61,19 @@ export const api = {
     model?: string;
     imageBase64?: string;
     voiceBase64?: string;
+    documentBase64?: string;
+    documentName?: string;
   }) => call<Reply>("/api/chat", { method: "POST", body: JSON.stringify(input) }),
+  addDocument: (input: { conversationId: string; name: string; text: string }) =>
+    call<{ chunks: number }>("/api/documents", { method: "POST", body: JSON.stringify(input) }),
+  status: () =>
+    call<{
+      models: { id: string; label: string; state: string }[];
+      conversations: number;
+      tools: number;
+      errors: { at: number; message: string }[];
+      video: boolean;
+    }>("/api/status"),
   regenerate: (input: { conversationId: string; lang: "ar" | "en"; model?: string }) =>
     call<Reply>("/api/regenerate", { method: "POST", body: JSON.stringify(input) }),
 };
@@ -63,6 +82,7 @@ export const api = {
 export async function streamAsk(
   input: { message: string; lang: "ar" | "en"; conversationId?: string; model?: string },
   onDelta: (text: string) => void,
+  onSources?: (sources: Source[]) => void,
 ): Promise<void> {
   const response = await fetch("/api/stream", {
     method: "POST",
@@ -82,8 +102,9 @@ export async function streamAsk(
     for (const line of lines) {
       if (!line.startsWith("data: ")) continue;
       try {
-        const event = JSON.parse(line.slice(6)) as { delta?: string; done?: boolean };
+        const event = JSON.parse(line.slice(6)) as { delta?: string; done?: boolean; sources?: Source[] };
         if (event.delta) onDelta(event.delta);
+        if (event.sources && onSources) onSources(event.sources);
       } catch {
         /* a partial line is completed by the next chunk */
       }

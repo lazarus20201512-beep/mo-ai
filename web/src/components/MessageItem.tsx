@@ -4,11 +4,14 @@ import remarkGfm from "remark-gfm";
 import { Avatar } from "./Avatar";
 import { CodeBlock } from "./CodeBlock";
 
+import type { Source } from "../api";
+
 export interface Message {
   id: string;
   role: "user" | "assistant";
   text: string;
   images?: string[];
+  sources?: Source[];
   at?: number;
 }
 
@@ -102,6 +105,30 @@ export function MessageItem({
             </span>
           )}
         </div>
+        {message.sources && message.sources.length > 0 && (
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {message.sources.map((source, index) =>
+              source.url ? (
+                <a
+                  key={index}
+                  href={source.url}
+                  target="_blank"
+                  rel="noreferrer noopener"
+                  className="max-w-[240px] truncate rounded-full border border-line bg-layer px-2.5 py-1 text-[10px] text-dim transition hover:border-brand/50 hover:text-ink"
+                >
+                  {source.from === "web" ? "🌐" : "📄"} {source.title}
+                </a>
+              ) : (
+                <span
+                  key={index}
+                  className="max-w-[240px] truncate rounded-full border border-line bg-layer px-2.5 py-1 text-[10px] text-dim"
+                >
+                  📄 {source.title}
+                </span>
+              ),
+            )}
+          </div>
+        )}
         <div className="mt-1 flex items-center gap-2 px-1 text-[10px] text-faint opacity-0 transition group-hover:opacity-100 focus-within:opacity-100">
           <span>{clock(message.at)}</span>
           <button onClick={() => void copy()} className="hover:text-ink">

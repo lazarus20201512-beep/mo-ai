@@ -1,5 +1,5 @@
 /**
- * OPEN MIND AI — static app plus a thin proxy.
+ * MO.AI — static app plus a thin proxy.
  * The model keys live on this Worker only; the browser never sees one.
  */
 interface Env {

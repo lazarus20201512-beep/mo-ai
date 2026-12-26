@@ -5,6 +5,7 @@ import { MessageItem, type Message } from "./components/MessageItem";
 import { Sidebar } from "./components/Sidebar";
 import { Composer } from "./components/Composer";
 import { EmptyState } from "./components/EmptyState";
+import { StatusPage } from "./components/StatusPage";
 
 const SESSION_KEY = "openmind.session";
 
@@ -19,6 +20,11 @@ function useSession(): string {
 }
 
 export default function App() {
+  if (window.location.pathname === "/status") return <StatusPage />;
+  return <ChatApp />;
+}
+
+function ChatApp() {
   const sessionId = useSession();
   const [lang, setLang] = useState<"ar" | "en">("ar");
   const [messages, setMessages] = useState<Message[]>([]);
@@ -29,6 +35,7 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sidebar, setSidebar] = useState(false);
+  const [draft, setDraft] = useState("");
   const scroller = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -74,9 +81,15 @@ export default function App() {
     const answerId = crypto.randomUUID();
     setMessages((all) => [...all, { id: answerId, role: "assistant", text: "", at: Date.now() }]);
     try {
-      await streamAsk({ message: text, lang, conversationId: id ?? undefined, model }, (delta) => {
-        setMessages((all) => all.map((item) => (item.id === answerId ? { ...item, text: item.text + delta } : item)));
-      });
+      await streamAsk(
+        { message: text, lang, conversationId: id ?? undefined, model },
+        (delta) => {
+          setMessages((all) => all.map((item) => (item.id === answerId ? { ...item, text: item.text + delta } : item)));
+        },
+        (sources) => {
+          setMessages((all) => all.map((item) => (item.id === answerId ? { ...item, sources } : item)));
+        },
+      );
       void refreshChats();
     } catch {
       setMessages((all) => all.filter((item) => item.id !== answerId));
@@ -110,10 +123,58 @@ export default function App() {
           role: "assistant",
           text: reply.text || "",
           images: reply.images?.map((image) => image.base64),
+          sources: reply.sources,
           at: Date.now(),
         },
       ]);
       void refreshChats();
+    } catch {
+      setError(lang === "ar" ? "مش قادر أقرا الملف ده." : "I could not read that file.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** Text files are chunked for retrieval; a PDF is handed to the model whole. */
+  async function handleDocument(file: File) {
+    const id = await ensureChat();
+    if (!id) return;
+    const isText = /\.(txt|md|csv)$/i.test(file.name) || file.type.startsWith("text/");
+    if (isText) {
+      const text = await file.text();
+      try {
+        const data = await api.addDocument({ conversationId: id, name: file.name, text });
+        setMessages((all) => [
+          ...all,
+          {
+            id: crypto.randomUUID(),
+            role: "assistant",
+            text: `تمت إضافة الملف «${file.name}» — ${data.chunks} مقطع محفوظ للبحث. اسألني عنه.`,
+            at: Date.now(),
+          },
+        ]);
+      } catch {
+        setError(lang === "ar" ? "مش قادر أضيف الملف ده." : "I could not add that file.");
+      }
+      return;
+    }
+    const base64 = await toBase64(file);
+    setBusy(true);
+    setMessages((all) => [...all, { id: crypto.randomUUID(), role: "user", text: `📄 ${file.name}`, at: Date.now() }]);
+    try {
+      const reply = await api.ask({
+        message: `اقرا الملف ده (${file.name}) وقولي أهم اللي فيه`,
+        sessionId,
+        lang,
+        conversationId: id,
+        model,
+        documentBase64: base64,
+        documentName: file.name,
+      });
+      setMessages((all) => [
+        ...all,
+        { id: crypto.randomUUID(), role: "assistant", text: reply.text || "", sources: reply.sources, at: Date.now() },
+      ]);
     } catch {
       setError(lang === "ar" ? "مش قادر أقرا الملف ده." : "I could not read that file.");
     } finally {
@@ -203,7 +264,7 @@ export default function App() {
 
         <main ref={scroller} className="scroll-thin flex-1 overflow-y-auto">
           {messages.length === 0 ? (
-            <EmptyState onPick={(text) => void stream(text)} />
+            <EmptyState onPick={(text) => void stream(text)} onTemplate={(prompt) => setDraft(prompt)} />
           ) : (
             <div className="mx-auto flex max-w-3xl flex-col gap-4 px-3 py-5 sm:px-6">
               {messages.map((message, index) => (
@@ -223,6 +284,8 @@ export default function App() {
       </div>
 
       <Composer
+        draft={draft}
+        onDraftConsumed={() => setDraft("")}
         models={models}
         model={model}
         onModel={(id) => {
@@ -232,6 +295,7 @@ export default function App() {
         busy={busy}
         onSend={(text) => void stream(text)}
         onAttach={(file) => void sendAttachment("image", file, "وصف الصورة دي")}
+        onDocument={(file) => void handleDocument(file)}
         onVoice={(blob) => void sendAttachment("voice", blob, "اسمع الرسالة دي ورد")}
       />
     </div>

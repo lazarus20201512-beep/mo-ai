@@ -3,20 +3,26 @@ import type { ModelInfo } from "../api";
 
 /** The input box: grows with the text, attaches a photo, records a voice note, picks a model. */
 export function Composer({
+  draft,
+  onDraftConsumed,
   models,
   model,
   onModel,
   busy,
   onSend,
   onAttach,
+  onDocument,
   onVoice,
 }: {
+  draft?: string;
+  onDraftConsumed?: () => void;
   models: ModelInfo[];
   model: string;
   onModel: (id: string) => void;
   busy: boolean;
   onSend: (text: string) => void;
   onAttach: (file: File) => void;
+  onDocument: (file: File) => void;
   onVoice: (blob: Blob) => void;
 }) {
   const [value, setValue] = useState("");
@@ -24,8 +30,19 @@ export function Composer({
   const [pill, setPill] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
   const file = useRef<HTMLInputElement>(null);
+  const doc = useRef<HTMLInputElement>(null);
   const recorder = useRef<MediaRecorder | null>(null);
   const chunks = useRef<Blob[]>([]);
+
+  useEffect(() => {
+    if (draft) {
+      setValue(draft);
+      onDraftConsumed?.();
+      box.current?.focus();
+    }
+    // The draft is consumed once, so it never fights the user's typing.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draft]);
 
   useEffect(() => {
     const element = box.current;
@@ -95,6 +112,17 @@ export function Composer({
                 event.target.value = "";
               }}
             />
+            <input
+              ref={doc}
+              type="file"
+              accept=".pdf,.txt,.md,.csv,application/pdf,text/plain,text/markdown,text/csv"
+              className="hidden"
+              onChange={(event) => {
+                const chosen = event.target.files?.[0];
+                if (chosen) onDocument(chosen);
+                event.target.value = "";
+              }}
+            />
             <button
               onClick={() => file.current?.click()}
               className="grid h-9 w-9 place-items-center rounded-xl text-dim transition hover:bg-layer2 hover:text-ink"
@@ -102,6 +130,14 @@ export function Composer({
               title="إرفاق صورة"
             >
               📎
+            </button>
+            <button
+              onClick={() => doc.current?.click()}
+              className="grid h-9 w-9 place-items-center rounded-xl text-dim transition hover:bg-layer2 hover:text-ink"
+              aria-label="إرفاق ملف"
+              title="إرفاق PDF أو ملف نصي"
+            >
+              📄
             </button>
             <button
               onClick={() => void toggleVoice()}

@@ -19,7 +19,7 @@ export function Wordmark() {
     <div className="flex items-center gap-2.5">
       <Logo size={26} />
       <div className="leading-tight">
-        <div className="font-latin text-[15px] font-semibold tracking-[0.02em] text-ink">OPEN MIND AI</div>
+        <div className="font-latin text-[15px] font-semibold tracking-[0.02em] text-ink">MO.AI</div>
         <div className="text-[10px] text-faint">From the developer MUHAMMED ESSAM</div>
       </div>
     </div>
